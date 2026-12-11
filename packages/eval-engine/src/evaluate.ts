@@ -172,10 +172,20 @@ async function queryCandidateModel(question: QuestionNode): Promise<string> {
         ],
         stream: false
       });
-      
-      return completion.choices[0].message.content || '';
+
+      const choice = completion.choices[0];
+      const usage = completion.usage;
+      console.log(`   finish_reason=${choice.finish_reason} prompt_tokens=${usage?.prompt_tokens ?? '?'} completion_tokens=${usage?.completion_tokens ?? '?'}`);
+      if (choice.finish_reason === 'length') {
+        throw new Error(`TRUNCATED (finish_reason=length, prompt_tokens=${usage?.prompt_tokens ?? '?'}, completion_tokens=${usage?.completion_tokens ?? '?'}): n_ctx too small, restart with more headroom`);
+      }
+
+      return choice.message.content || '';
     } catch (e) {
       const errorMsg = e instanceof Error ? e.message : String(e);
+      if (errorMsg.includes('TRUNCATED (finish_reason=length)')) {
+        throw new Error(`Candidate model response truncated by context limit. ${errorMsg}`);
+      }
       if (attempt === maxRetries) {
         throw new Error(`Candidate model failed after ${maxRetries} attempts. Last error: ${errorMsg}`);
       }
